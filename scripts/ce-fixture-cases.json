@@ -1,0 +1,216 @@
+{
+  "logoSha256": "6fe0ba60d32bd4f6da7ead89c0a3d8d318261ad08e02a619bd87a91d2218cb92",
+  "cases": [
+    {
+      "name": "submit_once",
+      "action": "generate_image",
+      "input": {
+        "prompt": "A quiet lake"
+      },
+      "route": "/midjourney/imagine",
+      "request": {
+        "action": "generate",
+        "async": true,
+        "mode": "fast",
+        "prompt": "A quiet lake",
+        "version": "8.2"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "task_id": "mj-fixture-original"
+        }
+      },
+      "expected": {
+        "task_id": "mj-fixture-original",
+        "status": "pending",
+        "success": false
+      },
+      "error": null
+    },
+    {
+      "name": "pending_original",
+      "action": "get_task",
+      "input": {
+        "taskId": "mj-fixture-original"
+      },
+      "route": "/midjourney/tasks",
+      "request": {
+        "action": "retrieve",
+        "id": "mj-fixture-original"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "mj-fixture-original",
+          "trace_id": "fixture-lookup-trace",
+          "finished_at": null,
+          "response": {
+            "success": true,
+            "task_id": "mj-fixture-original",
+            "image_url": "https://example.com/preview.png"
+          }
+        }
+      },
+      "expected": {
+        "task_id": "mj-fixture-original",
+        "status": "pending",
+        "success": false,
+        "trace_id": "fixture-lookup-trace",
+        "media_urls": [],
+        "result": {}
+      },
+      "error": null
+    },
+    {
+      "name": "succeeded_original",
+      "action": "get_task",
+      "input": {
+        "taskId": "mj-fixture-original"
+      },
+      "route": "/midjourney/tasks",
+      "request": {
+        "action": "retrieve",
+        "id": "mj-fixture-original"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "mj-fixture-original",
+          "trace_id": "fixture-lookup-trace",
+          "finished_at": 12345,
+          "response": "{\"success\": true, \"task_id\": \"mj-fixture-original\", \"raw_image_url\": \"https://example.com/full.png\", \"image_url\": \"https://example.com/grid.png\", \"image_id\": \"image-1\", \"actions\": [\"upscale1\", \"reroll\"]}"
+        }
+      },
+      "expected": {
+        "task_id": "mj-fixture-original",
+        "status": "succeeded",
+        "success": true,
+        "trace_id": "fixture-lookup-trace",
+        "media_urls": [
+          "https://example.com/full.png",
+          "https://example.com/grid.png"
+        ],
+        "result": {
+          "raw_image_url": "https://example.com/full.png",
+          "image_url": "https://example.com/grid.png",
+          "image_id": "image-1",
+          "actions": [
+            "upscale1",
+            "reroll"
+          ]
+        }
+      },
+      "error": null
+    },
+    {
+      "name": "failed_task",
+      "action": "get_task",
+      "input": {
+        "taskId": "mj-fixture-failed"
+      },
+      "route": "/midjourney/tasks",
+      "request": {
+        "action": "retrieve",
+        "id": "mj-fixture-failed"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "mj-fixture-failed",
+          "trace_id": "fixture-lookup-trace",
+          "finished_at": 12345,
+          "response": {
+            "success": false,
+            "error": {
+              "message": "fixture job failed"
+            }
+          }
+        }
+      },
+      "expected": {
+        "task_id": "mj-fixture-failed",
+        "status": "failed",
+        "success": false,
+        "trace_id": "fixture-lookup-trace",
+        "media_urls": [],
+        "result": {}
+      },
+      "error": null
+    },
+    {
+      "name": "mismatched_task",
+      "action": "get_task",
+      "input": {
+        "taskId": "mj-fixture-exact"
+      },
+      "route": "/midjourney/tasks",
+      "request": {
+        "action": "retrieve",
+        "id": "mj-fixture-exact"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "wrong-fixture-task",
+          "finished_at": 12345,
+          "response": {
+            "success": true,
+            "raw_image_url": "https://example.com/full.png",
+            "image_url": "https://example.com/grid.png",
+            "image_id": "image-1",
+            "actions": [
+              "upscale1",
+              "reroll"
+            ]
+          }
+        }
+      },
+      "expected": null,
+      "error": "No matching task"
+    },
+    {
+      "name": "access_denied",
+      "action": "get_task",
+      "input": {
+        "taskId": "mj-fixture-denied"
+      },
+      "route": "/midjourney/tasks",
+      "request": {
+        "action": "retrieve",
+        "id": "mj-fixture-denied"
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "fixture access denied"
+        }
+      },
+      "expected": null,
+      "error": "HTTP 403"
+    },
+    {
+      "name": "rate_limited_once",
+      "action": "generate_image",
+      "input": {
+        "prompt": "Rate limit fixture"
+      },
+      "route": "/midjourney/imagine",
+      "request": {
+        "action": "generate",
+        "async": true,
+        "mode": "fast",
+        "prompt": "Rate limit fixture",
+        "version": "8.2"
+      },
+      "response": {
+        "status": 429,
+        "body": {
+          "error": "fixture rate limit"
+        }
+      },
+      "expected": null,
+      "error": "HTTP 429"
+    }
+  ]
+}

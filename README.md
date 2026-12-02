@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md)
 
-Generate images with Midjourney Imagine, then retrieve the original task. The first release creates new images in Fast mode and defaults to model version 8.2. [API documentation](https://platform.acedata.cloud/documents/midjourney-imagine)
+Generate images with Midjourney Imagine, then retrieve the original task. The first release creates new images in Fast mode and defaults to model version 8.2. It requires an Ace Data Cloud application with existing Midjourney API access. [API documentation](https://platform.acedata.cloud/documents/midjourney-imagine)
 
 ## Install
 
@@ -12,7 +12,7 @@ In a self-hosted Activepieces 0.94.0 or later instance, open **Platform Admin �
 
 ## Connect your application
 
-Copy **API KEY** from the **General Application** card or create a dedicated key under **Manage Keys → Create**. If your key uses **Allowed APIs**, allow `/midjourney/imagine` and `/midjourney/tasks`. Enter the token in the Activepieces connection without a Bearer prefix. Check your application balance and current API pricing before running the flow. [Applications](https://platform.acedata.cloud/console/applications?utm_source=activepieces&utm_medium=referral&utm_campaign=evergreen) · [API pricing](https://platform.acedata.cloud/models?utm_source=activepieces&utm_medium=referral&utm_campaign=evergreen)
+Open your application with Midjourney access and copy its **API KEY**, or create a dedicated key under **Manage Keys → Create**. If your key uses **Allowed APIs**, allow `/midjourney/imagine` and `/midjourney/tasks`. Enter the key in the Activepieces connection without a Bearer prefix. Check your application balance and current API pricing before running the flow. [Applications](https://platform.acedata.cloud/console/applications?utm_source=activepieces&utm_medium=referral&utm_campaign=evergreen) · [API pricing](https://platform.acedata.cloud/models?utm_source=activepieces&utm_medium=referral&utm_campaign=evergreen)
 
 ## Run the quickstart
 

@@ -5,7 +5,7 @@ import { getTask } from './lib/actions/get-task';
 
 export const midjourney = createPiece({
   displayName: 'Midjourney',
-  description: 'Create images with Midjourney and retrieve their results through Ace Data Cloud.',
+  description: 'Create and retrieve Midjourney images using an Ace Data Cloud application with existing Midjourney access.',
   logoUrl: 'https://raw.githubusercontent.com/AceDataCloud/MidjourneyDify/99e1849c4fb0a9028d1f9662914035e371cdcc72/_assets/icon.png',
   authors: ['Ace Data Cloud'],
   minimumSupportedRelease: '0.94.0',

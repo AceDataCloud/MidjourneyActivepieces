@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-通过 Midjourney Imagine 生成图片，再按原始任务 ID 查询结果。首版使用 Fast 模式生成新图，默认模型版本为 8.2。 [API 文档](https://platform.acedata.cloud/documents/midjourney-imagine)
+通过 Midjourney Imagine 生成图片，再按原始任务 ID 查询结果。首版使用 Fast 模式生成新图，默认模型版本为 8.2。使用前需要已有 Midjourney API 访问权限的 Ace Data Cloud 应用。 [API 文档](https://platform.acedata.cloud/documents/midjourney-imagine)
 
 ## 安装
 
@@ -12,7 +12,7 @@
 
 ## 连接应用
 
-在 **General Application（通用应用）** 卡片复制 **API KEY**，或通过 **Manage Keys → Create** 创建单独的密钥。如果启用了 **Allowed APIs**，请允许 `/midjourney/imagine` 和 `/midjourney/tasks`。将密钥填入 Activepieces 连接，无需添加 Bearer 前缀。运行前核对余额和当前 API 价格。 [应用](https://platform.acedata.cloud/console/applications?utm_source=activepieces&utm_medium=referral&utm_campaign=evergreen) · [API 价格](https://platform.acedata.cloud/models?utm_source=activepieces&utm_medium=referral&utm_campaign=evergreen)
+打开已有 Midjourney 访问权限的应用，复制 **API KEY**，或通过 **Manage Keys → Create** 创建单独的密钥。如果启用了 **Allowed APIs**，请允许 `/midjourney/imagine` 和 `/midjourney/tasks`。将密钥填入 Activepieces 连接，无需添加 Bearer 前缀。运行前核对余额和当前 API 价格。 [应用](https://platform.acedata.cloud/console/applications?utm_source=activepieces&utm_medium=referral&utm_campaign=evergreen) · [API 价格](https://platform.acedata.cloud/models?utm_source=activepieces&utm_medium=referral&utm_campaign=evergreen)
 
 ## 运行示例
 

@@ -1,5 +1,8 @@
 """Install the packed candidate in a disposable, unmodified Activepieces CE container."""
+import base64
 import hashlib
+import os
+from copy import deepcopy
 from http.client import HTTPException
 import json
 from pathlib import Path
@@ -7,9 +10,10 @@ import secrets
 import sys
 import time
 from urllib.error import HTTPError
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
-BASE = "http://127.0.0.1:39128/api/v1"
+BASE = "http://127.0.0.1:39130/api/v1"
 
 
 def request(path, *, token=None, body=None, content_type="application/json", timeout=180):
@@ -55,80 +59,188 @@ def archive_request(pack, archive):
     return b"".join(parts), "multipart/form-data; boundary=" + boundary
 
 
+
+def read_registry(url):
+    parsed = urlsplit(url)
+    assert parsed.scheme == 'https' and parsed.netloc == 'registry.npmjs.org'
+    with urlopen(Request(url, headers={'Cache-Control': 'no-cache'}), timeout=30) as response:
+        assert response.status == 200 and urlsplit(response.geturl()).netloc == 'registry.npmjs.org'
+        return response.read()
+
+
+def verify_public_assembly(pack, archive, output):
+    name, version = pack['name'], pack['version']
+    metadata_url = 'https://registry.npmjs.org/' + quote(name, safe='@') + '/' + version
+    metadata = json.loads(read_registry(metadata_url))
+    assert (metadata['name'], metadata['version']) == (name, version)
+    archive_url = metadata['dist']['tarball']
+    data = read_registry(archive_url)
+    sha512 = hashlib.sha512(data)
+    integrity = 'sha512-' + base64.b64encode(sha512.digest()).decode()
+    assert metadata['dist']['integrity'] == pack['integrity'] == integrity
+    assert data == archive.read_bytes()
+    attestation_url = metadata['dist']['attestations']['url']
+    statement = next(item for item in json.loads(read_registry(attestation_url))['attestations']
+                     if item['predicateType'] == 'https://slsa.dev/provenance/v1')
+    envelope = statement['bundle']['dsseEnvelope']
+    assert envelope['signatures']
+    attestation = json.loads(base64.b64decode(envelope['payload']))
+    assert any(subject['digest'].get('sha512') == sha512.hexdigest() for subject in attestation['subject'])
+    definition = attestation['predicate']['buildDefinition']
+    workflow = definition['externalParameters']['workflow']
+    repo = 'https://github.com/AceDataCloud/MidjourneyActivepieces'
+    source_commit = os.environ['GITHUB_SHA']
+    assert workflow['repository'] == repo and workflow['ref'] == 'refs/tags/v' + version
+    assert any(item['digest'].get('gitCommit') == source_commit for item in definition['resolvedDependencies'])
+    proof = {'package': name, 'version': version, 'metadata_url': metadata_url, 'tarball_url': archive_url,
+             'integrity': integrity, 'sha256': hashlib.sha256(data).hexdigest(),
+             'attestation_url': attestation_url, 'workflow': workflow, 'source_commit': source_commit,
+             'subject_matches_archive': True}
+    (output / archive.name).write_bytes(data)
+    (output / 'npm-proof.json').write_text(json.dumps(proof, indent=2) + '\n')
+
+
 def main():
+    mode = sys.argv[3] if len(sys.argv) > 3 else 'ARCHIVE'
+    assert mode in ('ARCHIVE', 'REGISTRY')
     pack = json.loads(Path(sys.argv[1]).read_text())[0]
-    archive = Path(pack["filename"])
-    example = json.loads(next(Path("examples").glob("*-quickstart.json")).read_text())
-    flow = example["flows"][0]
+    archive = Path(pack['filename'])
+    if mode == 'REGISTRY':
+        verify_public_assembly(pack, archive, Path(sys.argv[2]).parent)
+    config = json.loads(Path('scripts/ce-fixture-cases.json').read_text())
+    example = json.loads(next(Path('examples').glob('*-quickstart.json')).read_text())
+    flow = example['flows'][0]
     wait_for_ce()
-    # These are disposable localhost CE administrator credentials.
-    status, admin = request("/authentication/sign-up", body={
-        "email": "ace-native-fixture@example.com",
-        "password": secrets.token_urlsafe(24),
-        "firstName": "Ace",
-        "lastName": "Fixture",
-        "trackEvents": False,
-        "newsLetter": False,
+    status, admin = request('/authentication/sign-up', body={
+        'email': 'ace-native-fixture@example.com', 'password': secrets.token_urlsafe(24),
+        'firstName': 'Ace', 'lastName': 'Fixture', 'trackEvents': False, 'newsLetter': False,
     })
-    assert status in (200, 201) and admin["platformRole"] == "ADMIN"
-    token, project = admin["token"], admin["projectId"]
+    assert status in (200, 201) and admin['platformRole'] == 'ADMIN'
+    token, project = admin['token'], admin['projectId']
+    def api(path, body=None, **options):
+        return request(path, token=token, body=body, **options)
 
-    trigger_spec = flow["trigger"]["settings"]
-    status, _ = request("/pieces", token=token, body={
-        "packageType": "REGISTRY", "scope": "PLATFORM",
-        "pieceName": trigger_spec["pieceName"], "pieceVersion": trigger_spec["pieceVersion"],
-    })
-    assert status == 201
-    body, content_type = archive_request(pack, archive)
-    status, metadata = request("/pieces", token=token, body=body, content_type=content_type)
-    assert status == 201 and metadata["name"] == pack["name"] and metadata["version"] == pack["version"]
-    assert metadata["minimumSupportedRelease"] == "0.94.0"
-    assert "utm_source=activepieces" in json.dumps(metadata["auth"])
+    trigger_spec = flow['trigger']['settings']
+    assert api('/pieces', {'packageType':'REGISTRY','scope':'PLATFORM','pieceName':trigger_spec['pieceName'],'pieceVersion':trigger_spec['pieceVersion']})[0] == 201
+    if mode == 'ARCHIVE':
+        body, mimetype = archive_request(pack, archive)
+        status, metadata = api('/pieces', body, content_type=mimetype)
+    else:
+        status, metadata = api('/pieces', {'packageType':'REGISTRY','scope':'PLATFORM','pieceName':pack['name'],'pieceVersion':pack['version']})
+    assert status == 201 and (metadata['name'],metadata['version']) == (pack['name'], pack['version'])
+    assert metadata['minimumSupportedRelease'] == '0.94.0' and 'utm_source=activepieces' in json.dumps(metadata['auth'])
+    with urlopen(metadata['logoUrl'], timeout=20) as logo:
+        assert logo.status == 200 and hashlib.sha256(logo.read()).hexdigest() == config['logoSha256']
 
-    # Check that the native card references a reachable image.
-    with urlopen(metadata["logoUrl"], timeout=20) as logo:
-        assert logo.status == 200 and logo.read(8) == b"\x89PNG\r\n\x1a\n"
+    expected_actions = {'generate_image', 'get_task'}
+    assert metadata['displayName'] == 'Midjourney'
+    assert 'existing Midjourney API access' in json.dumps(metadata['auth'])
+    assert set(metadata['actions']) == expected_actions
+    external_id = 'ce-author-synthetic-connection'
+    status, connection = api('/app-connections', {
+        'externalId': external_id, 'displayName': 'Synthetic connection', 'projectId': project,
+        'pieceName': pack['name'], 'pieceVersion': pack['version'], 'type': 'SECRET_TEXT',
+        'value': {'type': 'SECRET_TEXT', 'secret_text': 'ce-package-fixture-only'},
+    })
+    assert status == 201 and connection['externalId'] == external_id
+    auth = "{{connections['" + external_id + "']}}"
 
-    status, created = request("/flows", token=token, body={
-        "projectId": project,
-        "displayName": flow["displayName"],
-    })
-    assert status in (200, 201)
-    status, imported = request("/flows/" + created["id"] + "?projectId=" + project, token=token, body={
-        "type": "IMPORT_FLOW",
-        "request": {key: flow[key] for key in ("displayName", "trigger", "schemaVersion", "notes")},
-    })
+    def upload(original, title):
+        status, created = api('/flows', {'projectId': project, 'displayName': title})
+        assert status in (200, 201)
+        flow_path = '/flows/' + created['id'] + '?projectId=' + project
+        status, imported = api(flow_path, {'type': 'IMPORT_FLOW', 'request': {
+            key: original[key] for key in ('displayName', 'trigger', 'schemaVersion', 'notes')
+        }})
+        assert status == 200
+        return flow_path, created['id'], imported['version']
+
+    def bind(flow_path, step, supplied_inputs):
+        settings = step['settings']
+        assert settings['pieceName'] == pack['name'] and settings['pieceVersion'] == pack['version']
+        assert settings['actionName'] in expected_actions
+        assert settings['input']['auth'] == '' and settings['errorHandlingOptions']['retryOnFailure']['value'] is False
+        settings['input'] = {'auth': auth, **supplied_inputs}
+        status, updated = api(flow_path, {'type': 'UPDATE_ACTION', 'request': step})
+        assert status == 200
+        return updated['version']
+
+    def execute(version_id, step_name, test_name):
+        status, run = api('/sample-data/test-step', {
+            'projectId': project, 'flowVersionId': version_id, 'stepName': step_name,
+        })
+        assert status in (200, 201)
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            _, result = api(f"/flow-runs/{run['id']}?projectId={project}", timeout=10)
+            if result['status'] in {'RUNNING', 'QUEUED'}:
+                time.sleep(.5)
+                continue
+            return result, result.get('steps', {}).get(step_name, {})
+        raise AssertionError('CE did not finish ' + test_name)
+
+    receipts = []
+
+    def verify(case, version_id, step_name, original_id_mapped=False):
+        result, observed = execute(version_id, step_name, case['name'])
+        if case['expected'] is not None:
+            assert result['status'] == 'SUCCEEDED', (case['name'], result.get('failedStep'), observed.get('errorMessage'))
+            assert observed.get('output') == case['expected'], (case['name'], observed.get('output'))
+        else:
+            assert result['status'] != 'SUCCEEDED', case['name']
+            details = {key: result.get(key) for key in ('failedStep', 'internalError')}
+            details.update(step=observed)
+            assert case['error'].lower() in json.dumps(details).lower(), (case['name'], details)
+        receipts.append({'case': case['name'], 'flow_status': result['status'],
+                         'output': observed.get('output') if case['expected'] is not None else None,
+                         'original_id_mapped': original_id_mapped})
+        return observed.get('output')
+
+    create, pending, succeeded, *error_cases = config['cases']
+    assert create['name'] == 'submit_once' and pending['name'] == 'pending_original' and succeeded['name'] == 'succeeded_original'
+    flow_path, flow_id, version = upload(deepcopy(flow), 'Create one Midjourney task and recover its original result')
+    first = version['trigger']['nextAction']
+    second = first['nextAction']
+    assert second['settings']['input']['taskId'] == "{{step_1['output']['task_id']}}"
+    version = bind(flow_path, first, create['input'])
+    version = bind(flow_path, version['trigger']['nextAction']['nextAction'], {'taskId': "{{step_1['output']['task_id']}}"})
+    original_output = verify(create, version['id'], first['name'])
+    status, saved = api(flow_path, {'type': 'SAVE_SAMPLE_DATA', 'request': {
+        'stepName': first['name'], 'payload': original_output, 'type': 'OUTPUT',
+    }})
     assert status == 200
-    action = imported["version"]["trigger"]["nextAction"]
-    actions = []
-    while action:
-        settings = action["settings"]
-        assert settings["pieceName"] == pack["name"] and settings["pieceVersion"] == pack["version"]
-        assert settings["input"]["auth"] == ""
-        assert settings["errorHandlingOptions"]["retryOnFailure"]["value"] is False
-        if settings["actionName"] == "get_task":
-            assert settings["input"]["taskId"] == "{{step_1['output']['task_id']}}"
-        actions.append(settings["actionName"])
-        action = action.get("nextAction")
-    assert set(actions) == set(metadata["actions"])
+    version = saved['version']
+    sample_url = '/sample-data?' + urlencode({'flowId': flow_id, 'flowVersionId': version['id'],
+        'stepName': first['name'], 'projectId': project, 'type': 'OUTPUT'})
+    assert api(sample_url, timeout=10)[1] == original_output
+    verify(pending, version['id'], second['name'], original_id_mapped=True)
+    verify(succeeded, version['id'], second['name'], original_id_mapped=True)
 
-    receipt = {
-        "host": "activepieces/activepieces:0.94.0",
-        "package": pack["name"],
-        "version": pack["version"],
-        "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
-        "archive_install_http": 201,
-        "quickstart_import_http": 200,
-        "display_name": metadata["displayName"],
-        "actions": actions,
-        "connections_empty": True,
-        "retries_disabled": True,
-        "business_api_requests": 0,
-    }
-    encoded = json.dumps(receipt, indent=2) + "\n"
+    for case in error_cases:
+        example = deepcopy(flow)
+        step = example['trigger']['nextAction']
+        if case['action'] == 'get_task':
+            step = step['nextAction']
+        step.pop('nextAction', None)
+        step['name'] = 'step_1'
+        example['trigger']['nextAction'] = step
+        flow_path, _, version = upload(example, case['name'])
+        version = bind(flow_path, version['trigger']['nextAction'], case['input'])
+        verify(case, version['id'], step['name'])
+
+    log = Path(sys.argv[2]).parent / 'fixture-requests.jsonl'
+    lines = [json.loads(line) for line in log.read_text().splitlines()]
+    assert lines == [{'method': 'POST', 'path': case['route'], 'case': case['name'], 'status': case['response']['status']}
+                     for case in config['cases'] if case['request'] is not None], lines
+    result = {'host': 'activepieces/activepieces:0.94.0', 'package': pack['name'], 'version': pack['version'], 'source': mode,
+              'archive_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(), 'install_http': 201, 'import_http': 200,
+              'actions': list(metadata['actions']), 'logo_sha256': config['logoSha256'],
+              'retries_disabled': True, 'same_task_mapped': True, 'cases': receipts, 'fixture_requests': lines,
+              'production_api_requests': 0, 'paid_calls': 0}
+    encoded = json.dumps(result, ensure_ascii=False, indent=2) + '\n'
     Path(sys.argv[2]).write_text(encoded)
-    print(encoded, end="")
+    print(encoded, end='')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

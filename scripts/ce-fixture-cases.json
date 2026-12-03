@@ -104,6 +104,38 @@
       "error": null
     },
     {
+      "name": "missing_finish_time",
+      "action": "get_task",
+      "input": {
+        "taskId": "mj-fixture-no-finish"
+      },
+      "route": "/midjourney/tasks",
+      "request": {
+        "action": "retrieve",
+        "id": "mj-fixture-no-finish"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "mj-fixture-no-finish",
+          "response": {
+            "success": true,
+            "status": "succeeded",
+            "image_url": "https://example.com/preview.png"
+          }
+        }
+      },
+      "expected": {
+        "task_id": "mj-fixture-no-finish",
+        "status": "pending",
+        "success": false,
+        "trace_id": "",
+        "media_urls": [],
+        "result": {}
+      },
+      "error": null
+    },
+    {
       "name": "failed_task",
       "action": "get_task",
       "input": {

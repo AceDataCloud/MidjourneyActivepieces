@@ -8,7 +8,7 @@ Generate images with Midjourney Imagine, then retrieve the original task. The fi
 
 ## Install
 
-In a self-hosted Activepieces 0.94.0 or later instance, open **Platform Admin → Catalogue → Pieces → Install Piece**. Use **Upload Archive** with a local package built from this repository. Run `npm ci`, `npm test` and `npm pack` to produce the archive. Once the package is published, select **NPM Registry** and enter `@acedatacloud/piece-midjourney` and version `0.1.0`.
+In a self-hosted Activepieces 0.94.0 or later instance, open **Platform Admin → Catalogue → Pieces → Install Piece**. Use **Upload Archive** with a local package built from this repository. Run `npm ci`, `npm test` and `npm pack` to produce the archive. Once the package is published, select **NPM Registry** and enter `@acedatacloud/piece-midjourney` and version `0.1.1`.
 
 ## Connect your application
 

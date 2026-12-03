@@ -8,7 +8,7 @@
 
 ## 安装
 
-在自托管 Activepieces 0.94.0 或更新版本中，打开 **Platform Admin → Catalogue → Pieces → Install Piece**。运行 `npm ci`、`npm test` 和 `npm pack` 生成安装包，通过 **Upload Archive** 上传。npm 包发布后，可通过 **NPM Registry** 输入 `@acedatacloud/piece-midjourney` 和版本 `0.1.0` 安装。
+在自托管 Activepieces 0.94.0 或更新版本中，打开 **Platform Admin → Catalogue → Pieces → Install Piece**。运行 `npm ci`、`npm test` 和 `npm pack` 生成安装包，通过 **Upload Archive** 上传。npm 包发布后，可通过 **NPM Registry** 输入 `@acedatacloud/piece-midjourney` 和版本 `0.1.1` 安装。
 
 ## 连接应用
 
